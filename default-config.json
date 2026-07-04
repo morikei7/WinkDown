@@ -1,0 +1,23 @@
+{
+  "text": "",
+  "theme": "github-light",
+  "fontFace": { "family": "SF Mono, ui-monospace, Consolas, monospace" },
+  "fontSize": 16,
+  "showLineNumbers": true,
+  "showActiveLineIndicator": true,
+  "invisiblesBehavior": "selection",
+  "readOnlyMode": false,
+  "typewriterMode": false,
+  "focusMode": false,
+  "lineWrapping": true,
+  "lineHeight": 1.5,
+  "suggestWhileTyping": false,
+  "autoCharacterPairs": true,
+  "indentBehavior": "paragraph",
+  "standardDirectories": {},
+  "localizable": {
+    "previewButtonTitle": "Preview",
+    "cmdClickToFollow": "Ctrl-click to follow",
+    "cmdClickToToggleTodo": "Ctrl-click to toggle todo"
+  }
+}
