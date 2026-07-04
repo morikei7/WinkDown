@@ -1,14 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
-use std::sync::Mutex;
-
 mod tokenizer;
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Manager, State};
+use tauri::{
+    AppHandle, DragDropEvent, Manager, PhysicalPosition, PhysicalSize, State, Theme, WindowEvent,
+};
 
 // CoreEditor detects "native mode" by the presence of window.webkit.messageHandlers
 // (see CoreEditor/src/common/utils.ts), so this shim both enables release mode and
@@ -27,6 +29,7 @@ window.webkit = {
 const FIND_BAR_JS: &str = include_str!("findbar.js");
 
 const THEMES: &[(&str, &str)] = &[
+    ("system", "System (自動)"),
     ("github-light", "GitHub Light"),
     ("github-dark", "GitHub Dark"),
     ("xcode-light", "Xcode Light"),
@@ -42,11 +45,14 @@ const THEMES: &[(&str, &str)] = &[
 #[derive(Default)]
 struct DocState {
     path: Mutex<Option<PathBuf>>,
+    dirty: Mutex<bool>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 struct Settings {
     theme: Option<String>,
+    window_size: Option<(u32, u32)>,
+    window_position: Option<(i32, i32)>,
 }
 
 fn settings_path() -> Option<PathBuf> {
@@ -92,9 +98,31 @@ fn doc_title(app: &AppHandle, dirty: bool) -> String {
 }
 
 fn set_title(app: &AppHandle, dirty: bool) {
+    let state: State<DocState> = app.state();
+    *state.dirty.lock().unwrap() = dirty;
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.set_title(&doc_title(app, dirty));
     }
+}
+
+fn is_dirty(app: &AppHandle) -> bool {
+    let state: State<DocState> = app.state();
+    let dirty = *state.dirty.lock().unwrap();
+    dirty
+}
+
+/// Returns true when it is safe to discard the current document.
+fn confirm_discard(app: &AppHandle) -> bool {
+    if !is_dirty(app) {
+        return true;
+    }
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
+        .set_title("MarkEdit")
+        .set_description("未保存の変更があります。破棄して続行しますか?")
+        .set_buttons(rfd::MessageButtons::OkCancel)
+        .show()
+        == rfd::MessageDialogResult::Ok
 }
 
 fn eval_reset_editor(app: &AppHandle, text: &str) {
@@ -106,40 +134,71 @@ fn eval_reset_editor(app: &AppHandle, text: &str) {
     }
 }
 
+/// Maps the "system" pseudo theme to a concrete editor theme via the OS setting.
+fn resolve_theme(app: &AppHandle, name: &str) -> String {
+    if name != "system" {
+        return name.to_string();
+    }
+    let dark = app
+        .get_webview_window("main")
+        .and_then(|w| w.theme().ok())
+        .map(|t| t == Theme::Dark)
+        .unwrap_or(false);
+    if dark { "github-dark" } else { "github-light" }.to_string()
+}
+
 fn eval_set_theme(app: &AppHandle, name: &str) {
+    let resolved = resolve_theme(app, name);
     if let Some(win) = app.get_webview_window("main") {
-        let lit = serde_json::to_string(name).unwrap_or_else(|_| "\"github-light\"".into());
+        let lit = serde_json::to_string(&resolved).unwrap_or_else(|_| "\"github-light\"".into());
         let _ = win.eval(&format!("window.webModules.config.setTheme({{ name: {lit} }})"));
     }
 }
 
+fn apply_theme(app: &AppHandle, name: &str) {
+    eval_set_theme(app, name);
+    let mut settings = load_settings();
+    settings.theme = Some(name.to_string());
+    save_settings(&settings);
+}
+
 fn new_file(app: &AppHandle) {
+    if !confirm_discard(app) {
+        return;
+    }
     let state: State<DocState> = app.state();
     *state.path.lock().unwrap() = None;
     eval_reset_editor(app, "");
     set_title(app, false);
 }
 
+fn open_path(app: &AppHandle, path: &Path) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let state: State<DocState> = app.state();
+            *state.path.lock().unwrap() = Some(path.to_path_buf());
+            eval_reset_editor(app, &text);
+            set_title(app, false);
+        }
+        Err(err) => {
+            let _ = rfd::MessageDialog::new()
+                .set_title("MarkEdit")
+                .set_description(format!("Failed to open file: {err}"))
+                .show();
+        }
+    }
+}
+
 fn open_file(app: &AppHandle) {
+    if !confirm_discard(app) {
+        return;
+    }
     let picked = rfd::FileDialog::new()
         .add_filter("Markdown", &["md", "markdown", "mdown", "txt"])
         .add_filter("All files", &["*"])
         .pick_file();
     if let Some(path) = picked {
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                let state: State<DocState> = app.state();
-                *state.path.lock().unwrap() = Some(path);
-                eval_reset_editor(app, &text);
-                set_title(app, false);
-            }
-            Err(err) => {
-                let _ = rfd::MessageDialog::new()
-                    .set_title("MarkEdit")
-                    .set_description(format!("Failed to open file: {err}"))
-                    .show();
-            }
-        }
+        open_path(app, &path);
     }
 }
 
@@ -153,13 +212,6 @@ fn request_save(app: &AppHandle, force_dialog: bool) {
     }
 }
 
-fn apply_theme(app: &AppHandle, name: &str) {
-    eval_set_theme(app, name);
-    let mut settings = load_settings();
-    settings.theme = Some(name.to_string());
-    save_settings(&settings);
-}
-
 fn handle_action(app: &AppHandle, id: &str) {
     match id {
         "new" => new_file(app),
@@ -171,7 +223,13 @@ fn handle_action(app: &AppHandle, id: &str) {
                 let _ = win.eval("window.__mewFind && window.__mewFind.show()");
             }
         }
-        "exit" => app.exit(0),
+        // Close the window instead of exiting directly so the unsaved-changes
+        // guard in CloseRequested runs.
+        "exit" => {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.close();
+            }
+        }
         other => {
             if let Some(theme) = other.strip_prefix("theme:") {
                 apply_theme(app, theme);
@@ -213,23 +271,28 @@ fn save_text(app: AppHandle, state: State<DocState>, text: String, force_dialog:
 fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
     match (message.module_name.as_str(), message.method_name.as_str()) {
         ("core", "notifyWindowDidLoad") => {
-            if let Some(theme) = load_settings().theme.as_deref() {
-                eval_set_theme(&app, theme);
-            }
+            let theme = load_settings().theme.unwrap_or_else(|| "system".into());
+            eval_set_theme(&app, &theme);
             let cli = std::env::args().nth(1).map(PathBuf::from);
             if let Some(path) = cli.filter(|p| p.is_file()) {
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    let state: State<DocState> = app.state();
-                    *state.path.lock().unwrap() = Some(path);
-                    eval_reset_editor(&app, &text);
-                }
+                open_path(&app, &path);
+            } else {
+                set_title(&app, false);
             }
-            set_title(&app, false);
         }
         ("core", "notifyViewDidUpdate") => {
             if let Ok(params) = serde_json::from_str::<Value>(&message.parameters) {
                 if let Some(dirty) = params.get("isDirty").and_then(Value::as_bool) {
                     set_title(&app, dirty);
+                }
+            }
+        }
+        ("core", "notifyLinkClicked") => {
+            if let Ok(params) = serde_json::from_str::<Value>(&message.parameters) {
+                if let Some(link) = params.get("link").and_then(Value::as_str) {
+                    if link.starts_with("https://") || link.starts_with("http://") || link.starts_with("mailto:") {
+                        let _ = open::that_detached(link);
+                    }
                 }
             }
         }
@@ -314,7 +377,7 @@ fn main() {
                 .build()?;
             app.set_menu(menu)?;
 
-            tauri::WebviewWindowBuilder::new(
+            let window = tauri::WebviewWindowBuilder::new(
                 handle,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
@@ -325,9 +388,50 @@ fn main() {
             .initialization_script(FIND_BAR_JS)
             .build()?;
 
+            // Restore the last window geometry (physical pixels).
+            let settings = load_settings();
+            if let Some((w, h)) = settings.window_size {
+                let _ = window.set_size(PhysicalSize::new(w, h));
+            }
+            if let Some((x, y)) = settings.window_position {
+                let _ = window.set_position(PhysicalPosition::new(x, y));
+            }
+
             Ok(())
         })
         .on_menu_event(|app, event| handle_action(app, event.id().as_ref()))
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                let app = window.app_handle();
+                if !confirm_discard(app) {
+                    api.prevent_close();
+                    return;
+                }
+                let mut settings = load_settings();
+                if let Ok(size) = window.inner_size() {
+                    settings.window_size = Some((size.width, size.height));
+                }
+                if let Ok(pos) = window.outer_position() {
+                    settings.window_position = Some((pos.x, pos.y));
+                }
+                save_settings(&settings);
+            }
+            WindowEvent::ThemeChanged(_) => {
+                let app = window.app_handle();
+                if load_settings().theme.as_deref().unwrap_or("system") == "system" {
+                    eval_set_theme(app, "system");
+                }
+            }
+            WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+                let app = window.app_handle();
+                if let Some(path) = paths.first() {
+                    if path.is_file() && confirm_discard(app) {
+                        open_path(app, path);
+                    }
+                }
+            }
+            _ => {}
+        })
         .run(tauri::generate_context!())
         .expect("error while running MarkEdit");
 }

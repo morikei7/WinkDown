@@ -44,7 +44,12 @@ cargo build
 - [x] tokenizer の ICU 実装(`icu_segmenter`、日本語単語境界 — ダブルクリック選択・Alt+矢印の単語移動。
       意味論は mac 版 EditorModuleTokenizer と同一: UTF-16・行内 {from,to}・移動は絶対位置・失敗時 ±1)
 - [x] インストーラ(NSIS、tauri bundle)+ .md/.markdown/.mdown 関連付け
-- [ ] 設定画面・ダークモードの OS 追従
+- [x] 未保存ガード(閉じる/新規/開く/ドロップ前に確認ダイアログ)
+- [x] Ctrl+クリックでリンクを既定ブラウザで開く(http/https/mailto のみ)
+- [x] テーマ「System (自動)」= OS のライト/ダーク追従(ThemeChanged イベントで即時反映)
+- [x] ドラッグ&ドロップでファイルを開く
+- [x] ウィンドウ位置・サイズの記憶(閉じる時に保存、起動時に復元)
+- [ ] 設定画面
 - [ ] completion(スペル/補完)・preview(コードブロックプレビュー)
 - [ ] MarkEdit-api 拡張サポート(NativeModuleAPI の実装)
 
