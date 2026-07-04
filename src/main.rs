@@ -212,6 +212,76 @@ fn request_save(app: &AppHandle, force_dialog: bool) {
     }
 }
 
+/// Shows a borderless always-on-top popover window rendering the given code
+/// (mermaid / katex / table). Counterpart of the macOS Previewer popover.
+fn show_preview(app: &AppHandle, code: &str, preview_type: &str, rect: &Value) {
+    if !matches!(preview_type, "mermaid" | "katex" | "table") {
+        return;
+    }
+    // Screen position: main window client origin + rect (CSS px) scaled to physical px.
+    let mut position: Option<PhysicalPosition<i32>> = None;
+    if let Some(main) = app.get_webview_window("main") {
+        if let (Ok(origin), Ok(scale)) = (main.inner_position(), main.scale_factor()) {
+            let x = rect["x"].as_f64().unwrap_or(0.0);
+            let y = rect["y"].as_f64().unwrap_or(0.0);
+            let height = rect["height"].as_f64().unwrap_or(0.0);
+            position = Some(PhysicalPosition::new(
+                origin.x + (x * scale) as i32,
+                origin.y + ((y + height) * scale) as i32 + 8,
+            ));
+        }
+    }
+
+    let init = format!(
+        "window.__PREVIEW_DATA__ = {};",
+        json!({ "code": code })
+    );
+    let url = format!("preview/{preview_type}.html");
+    // Unique label per popover: destroying a window and immediately reusing
+    // its label races inside tauri, so we never reuse one.
+    static PREVIEW_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let label = format!(
+        "preview-{}",
+        PREVIEW_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    for window in app.webview_windows().values() {
+        if window.label().starts_with("preview") {
+            let _ = window.destroy();
+        }
+    }
+    let built = tauri::WebviewWindowBuilder::new(
+        app,
+        &label,
+        tauri::WebviewUrl::App(url.into()),
+    )
+    .title("Preview")
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(false)
+    .inner_size(400.0, 180.0)
+    .initialization_script(&init)
+    .build();
+    if let (Ok(win), Some(pos)) = (built, position) {
+        let _ = win.set_position(pos);
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn preview_resize(window: tauri::WebviewWindow, width: f64, height: f64) {
+    if window.label().starts_with("preview") {
+        let _ = window.set_size(tauri::LogicalSize::new(width, height));
+    }
+}
+
+#[tauri::command]
+fn preview_close(window: tauri::WebviewWindow) {
+    if window.label().starts_with("preview") {
+        let _ = window.close();
+    }
+}
+
 fn handle_action(app: &AppHandle, id: &str) {
     match id {
         "new" => new_file(app),
@@ -238,13 +308,15 @@ fn handle_action(app: &AppHandle, id: &str) {
     }
 }
 
+// Async so it runs off the main thread: rfd's blocking dialogs and
+// window creation must not run inside the main event loop.
 #[tauri::command]
-fn menu_action(app: AppHandle, id: String) {
+async fn menu_action(app: AppHandle, id: String) {
     handle_action(&app, &id);
 }
 
 #[tauri::command]
-fn save_text(app: AppHandle, state: State<DocState>, text: String, force_dialog: Option<bool>) -> Result<(), String> {
+async fn save_text(app: AppHandle, state: State<'_, DocState>, text: String, force_dialog: Option<bool>) -> Result<(), String> {
     let existing = if force_dialog.unwrap_or(false) {
         None
     } else {
@@ -267,8 +339,9 @@ fn save_text(app: AppHandle, state: State<DocState>, text: String, force_dialog:
     Ok(())
 }
 
+// Async for the same reason as menu_action: preview.show creates a window.
 #[tauri::command]
-fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
+async fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
     match (message.module_name.as_str(), message.method_name.as_str()) {
         ("core", "notifyWindowDidLoad") => {
             let theme = load_settings().theme.unwrap_or_else(|| "system".into());
@@ -294,6 +367,13 @@ fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
                         let _ = open::that_detached(link);
                     }
                 }
+            }
+        }
+        ("preview", "show") => {
+            if let Ok(params) = serde_json::from_str::<Value>(&message.parameters) {
+                let code = params["code"].as_str().unwrap_or("");
+                let preview_type = params["type"].as_str().unwrap_or("");
+                show_preview(&app, code, preview_type, &params["rect"]);
             }
         }
         ("tokenizer", method) => {
@@ -323,7 +403,13 @@ fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
 fn main() {
     tauri::Builder::default()
         .manage(DocState::default())
-        .invoke_handler(tauri::generate_handler![bridge, save_text, menu_action])
+        .invoke_handler(tauri::generate_handler![
+            bridge,
+            save_text,
+            menu_action,
+            preview_resize,
+            preview_close
+        ])
         .setup(|app| {
             let handle = app.handle();
 
@@ -400,7 +486,16 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| handle_action(app, event.id().as_ref()))
-        .on_window_event(|window, event| match event {
+        .on_window_event(|window, event| {
+            // The preview popover closes when it loses focus; nothing below
+            // (unsaved guard, geometry persistence) applies to it.
+            if window.label().starts_with("preview") {
+                if matches!(event, WindowEvent::Focused(false)) {
+                    let _ = window.close();
+                }
+                return;
+            }
+            match event {
             WindowEvent::CloseRequested { api, .. } => {
                 let app = window.app_handle();
                 if !confirm_discard(app) {
@@ -431,6 +526,7 @@ fn main() {
                 }
             }
             _ => {}
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running MarkEdit");

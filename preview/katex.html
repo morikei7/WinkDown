@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>katex</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.17.0/dist/katex.min.css">
+  <style>
+    :root { color-scheme: light dark; }
+    * { margin: 0px !important; }
+    html { border: 1px solid rgba(128,128,128,0.5); }
+    div { padding: 10px !important; }
+  </style>
+</head>
+<body>
+  <div id="container" style="width: 1600px; text-align: center; opacity: 0; transition: opacity 0.3s;"></div>
+  <script src="fit.js"></script>
+  <script type="module">
+    import katex from "https://cdn.jsdelivr.net/npm/katex@0.17.0/dist/katex.min.mjs";
+    const data = window.__PREVIEW_DATA__ ?? { code: "" };
+    const container = document.querySelector("#container");
+    container.innerHTML = katex.renderToString(data.code, { throwOnError: false, displayMode: true });
+    window.__fitPreview(".katex-display");
+  </script>
+</body>
+</html>
