@@ -65,12 +65,19 @@ struct Settings {
 }
 
 fn settings_path() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("markedit-win").join("settings.json"))
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("winkdown").join("settings.json"))
 }
 
 fn load_settings() -> Settings {
+    let read = |path: PathBuf| std::fs::read_to_string(path).ok();
     settings_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(read)
+        // Migrate from the pre-rename location transparently
+        .or_else(|| {
+            std::env::var_os("APPDATA")
+                .map(|d| PathBuf::from(d).join("markedit-win").join("settings.json"))
+                .and_then(read)
+        })
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
@@ -103,7 +110,7 @@ fn doc_title(app: &AppHandle, dirty: bool) -> String {
         .as_ref()
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "Untitled".into());
-    format!("{}{} — MarkEdit", if dirty { "● " } else { "" }, name)
+    format!("{}{} — WinkDown", if dirty { "● " } else { "" }, name)
 }
 
 fn set_title(app: &AppHandle, dirty: bool) {
@@ -127,7 +134,7 @@ fn confirm_discard(app: &AppHandle) -> bool {
     }
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Warning)
-        .set_title("MarkEdit")
+        .set_title("WinkDown")
         .set_description("未保存の変更があります。破棄して続行しますか?")
         .set_buttons(rfd::MessageButtons::OkCancel)
         .show()
@@ -191,7 +198,7 @@ fn open_path(app: &AppHandle, path: &Path) {
         }
         Err(err) => {
             let _ = rfd::MessageDialog::new()
-                .set_title("MarkEdit")
+                .set_title("WinkDown")
                 .set_description(format!("Failed to open file: {err}"))
                 .show();
         }
@@ -705,7 +712,7 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("Untitled — MarkEdit")
+            .title("Untitled — WinkDown")
             .inner_size(1080.0, 760.0)
             .initialization_script(BRIDGE_SHIM)
             .initialization_script(FIND_BAR_JS)
@@ -767,5 +774,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running MarkEdit");
+        .expect("error while running WinkDown");
 }

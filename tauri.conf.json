@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MarkEdit",
+  "productName": "WinkDown",
   "version": "0.1.0",
-  "identifier": "io.github.morikei7.markedit-win",
+  "identifier": "io.github.morikei7.winkdown",
   "build": {
     "frontendDist": "./frontend"
   },

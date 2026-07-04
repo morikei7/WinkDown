@@ -1,7 +1,7 @@
 {
   "text": "",
   "theme": "github-light",
-  "fontFace": { "family": "SF Mono, ui-monospace, Consolas, monospace" },
+  "fontFace": { "family": "ui-monospace, Cascadia Mono, Consolas, monospace" },
   "fontSize": 16,
   "showLineNumbers": true,
   "showActiveLineIndicator": true,

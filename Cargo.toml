@@ -1,8 +1,8 @@
 [package]
-name = "markedit-win"
+name = "winkdown"
 version = "0.1.0"
 edition = "2021"
-description = "Unofficial Windows shell for MarkEdit's CoreEditor (CodeMirror 6)"
+description = "WinkDown — a Markdown editor for Windows, powered by MarkEdit's CoreEditor (CodeMirror 6)"
 license = "MIT"
 
 [build-dependencies]
