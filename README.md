@@ -49,8 +49,10 @@ cargo build
 - [x] テーマ「System (自動)」= OS のライト/ダーク追従(ThemeChanged イベントで即時反映)
 - [x] ドラッグ&ドロップでファイルを開く
 - [x] ウィンドウ位置・サイズの記憶(閉じる時に保存、起動時に復元)
+- [x] preview ポップオーバー(mermaid / KaTeX / テーブル。CDN 方式、mac 版 Resources の HTML を改変移植)
+- [x] 単語補完(Ctrl+E。文書内単語ベース、ページ内ドロップダウン、mac 版と同じキー経路)
 - [ ] 設定画面
-- [ ] completion(スペル/補完)・preview(コードブロックプレビュー)
+- [ ] スペルチェック辞書候補(Windows ISpellChecker COM の余地)
 - [ ] MarkEdit-api 拡張サポート(NativeModuleAPI の実装)
 
 ## ライセンス・ブランド
