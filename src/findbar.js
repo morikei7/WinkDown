@@ -139,5 +139,6 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); invoke('save_as'); }
     else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); invoke('save'); }
     else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); invoke('new'); }
+    else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); invoke('complete'); }
   }, true);
 });

@@ -27,6 +27,7 @@ window.webkit = {
 "#;
 
 const FIND_BAR_JS: &str = include_str!("findbar.js");
+const COMPLETION_BAR_JS: &str = include_str!("completionbar.js");
 
 const THEMES: &[(&str, &str)] = &[
     ("system", "System (自動)"),
@@ -46,6 +47,9 @@ const THEMES: &[(&str, &str)] = &[
 struct DocState {
     path: Mutex<Option<PathBuf>>,
     dirty: Mutex<bool>,
+    // Words tokenized from the whole document, cached like the Swift
+    // EditorModuleCompletion.cachedTokens (fullText only arrives sometimes).
+    completion_words: Mutex<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -212,6 +216,70 @@ fn request_save(app: &AppHandle, force_dialog: bool) {
     }
 }
 
+fn eval_on_main(app: &AppHandle, js: &str) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.eval(js);
+    }
+}
+
+/// Windows counterpart of requestCompletions: partial-word range + prefix via
+/// the ICU tokenizer, candidates from document words (the macOS version adds
+/// NSSpellChecker dictionary words on top; Windows is document-words only).
+fn handle_request_completions(
+    app: &AppHandle,
+    text: &str,
+    pos: usize,
+    offset: usize,
+    full_text: Option<&str>,
+) {
+    let utf16: Vec<u16> = text.encode_utf16().collect();
+    let (from, to) = tokenizer::token_range_at(text, pos.saturating_sub(1))
+        .unwrap_or((pos.min(utf16.len()), pos.min(utf16.len())));
+    let prefix = String::from_utf16_lossy(&utf16[from..to]).trim().to_string();
+    if prefix.is_empty() {
+        eval_on_main(app, "window.__mewCompletion.cancel()");
+        return;
+    }
+
+    let state: State<DocState> = app.state();
+    if let Some(full) = full_text {
+        *state.completion_words.lock().unwrap() = tokenizer::words(full);
+    }
+
+    let prefix_lower = prefix.to_lowercase();
+    let cached = state.completion_words.lock().unwrap().clone();
+    let mut seen = std::collections::HashSet::new();
+    let mut candidates: Vec<String> = cached
+        .into_iter()
+        .chain(tokenizer::words(text))
+        .filter(|w| w != &prefix && w.to_lowercase().starts_with(&prefix_lower))
+        .filter(|w| seen.insert(w.clone()))
+        .take(50)
+        .collect();
+
+    // Exact case-insensitive match goes first, like the mac implementation
+    if let Some(index) = candidates.iter().position(|w| w.to_lowercase() == prefix_lower) {
+        if index > 0 {
+            let exact = candidates.remove(index);
+            candidates.insert(0, exact);
+        }
+    }
+
+    if candidates.is_empty() {
+        eval_on_main(app, "window.__mewCompletion.cancel()");
+        return;
+    }
+    let items = serde_json::to_string(&candidates).unwrap_or_else(|_| "[]".into());
+    eval_on_main(
+        app,
+        &format!(
+            "window.__mewCompletion.show({items}, {}, {})",
+            offset + from,
+            offset + to
+        ),
+    );
+}
+
 /// Shows a borderless always-on-top popover window rendering the given code
 /// (mermaid / katex / table). Counterpart of the macOS Previewer popover.
 fn show_preview(app: &AppHandle, code: &str, preview_type: &str, rect: &Value) {
@@ -293,6 +361,9 @@ fn handle_action(app: &AppHandle, id: &str) {
                 let _ = win.eval("window.__mewFind && window.__mewFind.show()");
             }
         }
+        "complete" => {
+            eval_on_main(app, "window.webModules.completion.startCompletion({ afterDelay: 0 })");
+        }
         // Close the window instead of exiting directly so the unsaved-changes
         // guard in CloseRequested runs.
         "exit" => {
@@ -369,6 +440,29 @@ async fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
                 }
             }
         }
+        ("completion", "requestCompletions") => {
+            let params: Value = serde_json::from_str(&message.parameters).unwrap_or(Value::Null);
+            let anchor = &params["anchor"];
+            let text = anchor["text"].as_str().unwrap_or("");
+            let pos = anchor["pos"].as_u64().unwrap_or(0) as usize;
+            let offset = anchor["offset"].as_u64().unwrap_or(0) as usize;
+            handle_request_completions(&app, text, pos, offset, params["fullText"].as_str());
+        }
+        ("completion", "commitCompletion") => {
+            let params: Value = serde_json::from_str(&message.parameters).unwrap_or(Value::Null);
+            let insert = params["insert"]
+                .as_str()
+                .map(|s| serde_json::to_string(s).unwrap_or_else(|_| "null".into()))
+                .unwrap_or_else(|| "null".into());
+            eval_on_main(&app, &format!("window.__mewCompletion.commit({insert})"));
+        }
+        ("completion", "cancelCompletion") => {
+            eval_on_main(&app, "window.__mewCompletion.cancel()");
+        }
+        ("completion", "selectPrevious") => eval_on_main(&app, "window.__mewCompletion.select('prev')"),
+        ("completion", "selectNext") => eval_on_main(&app, "window.__mewCompletion.select('next')"),
+        ("completion", "selectTop") => eval_on_main(&app, "window.__mewCompletion.select('top')"),
+        ("completion", "selectBottom") => eval_on_main(&app, "window.__mewCompletion.select('bottom')"),
         ("preview", "show") => {
             if let Ok(params) = serde_json::from_str::<Value>(&message.parameters) {
                 let code = params["code"].as_str().unwrap_or("");
@@ -445,6 +539,11 @@ fn main() {
                         .accelerator("CmdOrCtrl+F")
                         .build(handle)?,
                 )
+                .item(
+                    &MenuItemBuilder::with_id("complete", "Complete Word")
+                        .accelerator("CmdOrCtrl+E")
+                        .build(handle)?,
+                )
                 .build()?;
 
             let mut theme_menu = SubmenuBuilder::new(handle, "Theme");
@@ -472,6 +571,7 @@ fn main() {
             .inner_size(1080.0, 760.0)
             .initialization_script(BRIDGE_SHIM)
             .initialization_script(FIND_BAR_JS)
+            .initialization_script(COMPLETION_BAR_JS)
             .build()?;
 
             // Restore the last window geometry (physical pixels).

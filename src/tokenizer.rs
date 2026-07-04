@@ -32,6 +32,28 @@ fn word_ranges(text: &str) -> Vec<(usize, usize)> {
     })
 }
 
+/// The word-like token range containing `pos`, if any (UTF-16 indices).
+pub fn token_range_at(text: &str, pos: usize) -> Option<(usize, usize)> {
+    word_ranges(text)
+        .into_iter()
+        .find(|&(from, to)| from <= pos && pos < to)
+}
+
+/// Unique word-like tokens in order of first appearance (like the Swift
+/// EditorModuleCompletion.tokens).
+pub fn words(text: &str) -> Vec<String> {
+    let utf16: Vec<u16> = text.encode_utf16().collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut result = Vec::new();
+    for (from, to) in word_ranges(text) {
+        let word = String::from_utf16_lossy(&utf16[from..to]);
+        if seen.insert(word.clone()) {
+            result.push(word);
+        }
+    }
+    result
+}
+
 /// Token range containing `pos` (line-local, UTF-16). At least one character.
 pub fn tokenize(text: &str, pos: usize) -> (usize, usize) {
     let ranges = word_ranges(text);
