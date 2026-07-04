@@ -140,5 +140,12 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); invoke('save'); }
     else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); invoke('new'); }
     else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); invoke('complete'); }
+    else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); invoke('fmt:bold'); }
+    else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'i') { e.preventDefault(); invoke('fmt:italic'); }
+    else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); invoke('fmt:link'); }
+    else if (e.ctrlKey && ['1', '2', '3'].includes(e.key)) { e.preventDefault(); invoke('fmt:h' + e.key); }
+    else if (e.ctrlKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); invoke('zoom_in'); }
+    else if (e.ctrlKey && e.key === '-') { e.preventDefault(); invoke('zoom_out'); }
+    else if (e.ctrlKey && e.key === '0') { e.preventDefault(); invoke('zoom_reset'); }
   }, true);
 });

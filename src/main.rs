@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{
     AppHandle, DragDropEvent, Manager, PhysicalPosition, PhysicalSize, State, Theme, WindowEvent,
 };
@@ -57,6 +57,11 @@ struct Settings {
     theme: Option<String>,
     window_size: Option<(u32, u32)>,
     window_position: Option<(i32, i32)>,
+    font_size: Option<f64>,
+    line_numbers: Option<bool>,
+    line_wrapping: Option<bool>,
+    typewriter_mode: Option<bool>,
+    focus_mode: Option<bool>,
 }
 
 fn settings_path() -> Option<PathBuf> {
@@ -222,6 +227,51 @@ fn eval_on_main(app: &AppHandle, js: &str) {
     }
 }
 
+/// Applies persisted editor settings after the editor is ready.
+fn apply_editor_settings(app: &AppHandle, settings: &Settings) {
+    if let Some(size) = settings.font_size {
+        eval_on_main(app, &format!("window.webModules.config.setFontSize({{ fontSize: {size} }})"));
+    }
+    if let Some(enabled) = settings.line_numbers {
+        eval_on_main(app, &format!("window.webModules.config.setShowLineNumbers({{ enabled: {enabled} }})"));
+    }
+    if let Some(enabled) = settings.line_wrapping {
+        eval_on_main(app, &format!("window.webModules.config.setLineWrapping({{ enabled: {enabled} }})"));
+    }
+    if let Some(enabled) = settings.typewriter_mode {
+        eval_on_main(app, &format!("window.webModules.config.setTypewriterMode({{ enabled: {enabled} }})"));
+    }
+    if let Some(enabled) = settings.focus_mode {
+        eval_on_main(app, &format!("window.webModules.config.setFocusMode({{ enabled: {enabled} }})"));
+    }
+}
+
+fn update_font_size(app: &AppHandle, delta: Option<f64>) {
+    let mut settings = load_settings();
+    let size = match delta {
+        Some(d) => (settings.font_size.unwrap_or(16.0) + d).clamp(9.0, 32.0),
+        None => 16.0,
+    };
+    settings.font_size = Some(size);
+    save_settings(&settings);
+    eval_on_main(app, &format!("window.webModules.config.setFontSize({{ fontSize: {size} }})"));
+}
+
+/// Flips a persisted boolean editor option and applies it.
+fn toggle_editor_option(
+    app: &AppHandle,
+    read: fn(&Settings) -> Option<bool>,
+    write: fn(&mut Settings, bool),
+    default: bool,
+    js_setter: &str,
+) {
+    let mut settings = load_settings();
+    let value = !read(&settings).unwrap_or(default);
+    write(&mut settings, value);
+    save_settings(&settings);
+    eval_on_main(app, &format!("window.webModules.config.{js_setter}({{ enabled: {value} }})"));
+}
+
 /// Windows counterpart of requestCompletions: partial-word range + prefix via
 /// the ICU tokenizer, candidates from document words (the macOS version adds
 /// NSSpellChecker dictionary words on top; Windows is document-words only).
@@ -364,6 +414,21 @@ fn handle_action(app: &AppHandle, id: &str) {
         "complete" => {
             eval_on_main(app, "window.webModules.completion.startCompletion({ afterDelay: 0 })");
         }
+        "zoom_in" => update_font_size(app, Some(1.0)),
+        "zoom_out" => update_font_size(app, Some(-1.0)),
+        "zoom_reset" => update_font_size(app, None),
+        "toggle_line_numbers" => toggle_editor_option(
+            app, |s| s.line_numbers, |s, v| s.line_numbers = Some(v), true, "setShowLineNumbers",
+        ),
+        "toggle_wrap" => toggle_editor_option(
+            app, |s| s.line_wrapping, |s, v| s.line_wrapping = Some(v), true, "setLineWrapping",
+        ),
+        "toggle_typewriter" => toggle_editor_option(
+            app, |s| s.typewriter_mode, |s, v| s.typewriter_mode = Some(v), false, "setTypewriterMode",
+        ),
+        "toggle_focus" => toggle_editor_option(
+            app, |s| s.focus_mode, |s, v| s.focus_mode = Some(v), false, "setFocusMode",
+        ),
         // Close the window instead of exiting directly so the unsaved-changes
         // guard in CloseRequested runs.
         "exit" => {
@@ -374,6 +439,27 @@ fn handle_action(app: &AppHandle, id: &str) {
         other => {
             if let Some(theme) = other.strip_prefix("theme:") {
                 apply_theme(app, theme);
+            } else if let Some(command) = other.strip_prefix("fmt:") {
+                let js = match command {
+                    "bold" => "toggleBold()",
+                    "italic" => "toggleItalic()",
+                    "strikethrough" => "toggleStrikethrough()",
+                    "h1" => "toggleHeading({ level: 1 })",
+                    "h2" => "toggleHeading({ level: 2 })",
+                    "h3" => "toggleHeading({ level: 3 })",
+                    "bullet" => "toggleBullet()",
+                    "numbering" => "toggleNumbering()",
+                    "todo" => "toggleTodo()",
+                    "blockquote" => "toggleBlockquote()",
+                    "inline_code" => "toggleInlineCode()",
+                    "code_block" => "insertCodeBlock()",
+                    "math_block" => "insertMathBlock()",
+                    "hr" => "insertHorizontalRule()",
+                    "table" => "insertTable({ columnName: '列', itemName: '項目' })",
+                    "link" => "insertHyperLink({ title: 'タイトル', url: 'https://' })",
+                    _ => return,
+                };
+                eval_on_main(app, &format!("window.webModules.format.{js}"));
             }
         }
     }
@@ -415,8 +501,10 @@ async fn save_text(app: AppHandle, state: State<'_, DocState>, text: String, for
 async fn bridge(app: AppHandle, message: BridgeMessage) -> Value {
     match (message.module_name.as_str(), message.method_name.as_str()) {
         ("core", "notifyWindowDidLoad") => {
-            let theme = load_settings().theme.unwrap_or_else(|| "system".into());
+            let settings = load_settings();
+            let theme = settings.theme.clone().unwrap_or_else(|| "system".into());
             eval_set_theme(&app, &theme);
+            apply_editor_settings(&app, &settings);
             let cli = std::env::args().nth(1).map(PathBuf::from);
             if let Some(path) = cli.filter(|p| p.is_file()) {
                 open_path(&app, &path);
@@ -546,18 +634,68 @@ fn main() {
                 )
                 .build()?;
 
+            let format_menu = SubmenuBuilder::new(handle, "Format")
+                .item(&MenuItemBuilder::with_id("fmt:bold", "Bold").accelerator("CmdOrCtrl+B").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:italic", "Italic").accelerator("CmdOrCtrl+I").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:strikethrough", "Strikethrough").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:inline_code", "Inline Code").build(handle)?)
+                .separator()
+                .item(&MenuItemBuilder::with_id("fmt:h1", "Heading 1").accelerator("CmdOrCtrl+1").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:h2", "Heading 2").accelerator("CmdOrCtrl+2").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:h3", "Heading 3").accelerator("CmdOrCtrl+3").build(handle)?)
+                .separator()
+                .item(&MenuItemBuilder::with_id("fmt:bullet", "Bullet List").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:numbering", "Numbered List").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:todo", "Todo List").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:blockquote", "Blockquote").build(handle)?)
+                .separator()
+                .item(&MenuItemBuilder::with_id("fmt:code_block", "Code Block").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:math_block", "Math Block").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:table", "Table").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:link", "Hyperlink").accelerator("CmdOrCtrl+K").build(handle)?)
+                .item(&MenuItemBuilder::with_id("fmt:hr", "Horizontal Rule").build(handle)?)
+                .build()?;
+
             let mut theme_menu = SubmenuBuilder::new(handle, "Theme");
             for (id, label) in THEMES {
                 theme_menu = theme_menu
                     .item(&MenuItemBuilder::with_id(format!("theme:{id}"), *label).build(handle)?);
             }
+
+            let saved = load_settings();
             let view_menu = SubmenuBuilder::new(handle, "View")
                 .item(&theme_menu.build()?)
+                .separator()
+                .item(&MenuItemBuilder::with_id("zoom_in", "Increase Font Size").accelerator("CmdOrCtrl+=").build(handle)?)
+                .item(&MenuItemBuilder::with_id("zoom_out", "Decrease Font Size").accelerator("CmdOrCtrl+-").build(handle)?)
+                .item(&MenuItemBuilder::with_id("zoom_reset", "Reset Font Size").accelerator("CmdOrCtrl+0").build(handle)?)
+                .separator()
+                .item(
+                    &CheckMenuItemBuilder::with_id("toggle_line_numbers", "Line Numbers")
+                        .checked(saved.line_numbers.unwrap_or(true))
+                        .build(handle)?,
+                )
+                .item(
+                    &CheckMenuItemBuilder::with_id("toggle_wrap", "Line Wrapping")
+                        .checked(saved.line_wrapping.unwrap_or(true))
+                        .build(handle)?,
+                )
+                .item(
+                    &CheckMenuItemBuilder::with_id("toggle_typewriter", "Typewriter Mode")
+                        .checked(saved.typewriter_mode.unwrap_or(false))
+                        .build(handle)?,
+                )
+                .item(
+                    &CheckMenuItemBuilder::with_id("toggle_focus", "Focus Mode")
+                        .checked(saved.focus_mode.unwrap_or(false))
+                        .build(handle)?,
+                )
                 .build()?;
 
             let menu = MenuBuilder::new(handle)
                 .item(&file_menu)
                 .item(&edit_menu)
+                .item(&format_menu)
                 .item(&view_menu)
                 .build()?;
             app.set_menu(menu)?;

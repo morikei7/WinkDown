@@ -51,9 +51,13 @@ cargo build
 - [x] ウィンドウ位置・サイズの記憶(閉じる時に保存、起動時に復元)
 - [x] preview ポップオーバー(mermaid / KaTeX / テーブル。CDN 方式、mac 版 Resources の HTML を改変移植)
 - [x] 単語補完(Ctrl+E。文書内単語ベース、ページ内ドロップダウン、mac 版と同じキー経路)
-- [ ] 設定画面
+- [x] Format メニュー(太字 Ctrl+B・斜体 Ctrl+I・見出し Ctrl+1-3・リスト・引用・
+      コード/数式ブロック・テーブル・リンク Ctrl+K・罫線)
+- [x] View 設定(フォントサイズ Ctrl+= / - / 0、行番号・折り返し・タイプライター・
+      フォーカスモードのトグル。すべて settings.json に永続化)
 - [ ] スペルチェック辞書候補(Windows ISpellChecker COM の余地)
 - [ ] MarkEdit-api 拡張サポート(NativeModuleAPI の実装)
+- [ ] 公開時: 別名への改名 + 独自アイコン(現状はプレースホルダー)
 
 ## ライセンス・ブランド
 
