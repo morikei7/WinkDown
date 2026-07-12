@@ -1,6 +1,6 @@
 [package]
 name = "winkdown"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "WinkDown — a Markdown editor for Windows, powered by MarkEdit's CoreEditor (CodeMirror 6)"
 license = "MIT"
