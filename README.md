@@ -12,7 +12,11 @@ project, not affiliated with or endorsed by MarkEdit.
 
 - MarkEdit's editing experience: Markdown syntax highlighting, multi-caret,
   code folding — the CoreEditor runs **unmodified**
-- Find & replace (Ctrl+F) with match counter, regex, and case toggles
+- Find & replace (Ctrl+F / Ctrl+R) with match counter, regex, and case toggles
+- Hover outline: move the mouse to the right edge for a clickable table of
+  contents (like Arto's TOC sidebar)
+- Windows-convention keys: Home/End move to line start/end
+  (upstream binds them to document start/end, the macOS convention)
 - Word completion (Ctrl+E) from document words — CJK-aware via ICU
 - Japanese-aware word selection and Alt+arrow word jumps (icu_segmenter,
   the Windows counterpart of macOS NLTokenizer)

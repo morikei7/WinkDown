@@ -28,6 +28,8 @@ window.webkit = {
 
 const FIND_BAR_JS: &str = include_str!("findbar.js");
 const COMPLETION_BAR_JS: &str = include_str!("completionbar.js");
+const WIN_KEYS_JS: &str = include_str!("winkeys.js");
+const OUTLINE_JS: &str = include_str!("outline.js");
 
 const THEMES: &[(&str, &str)] = &[
     ("system", "System (自動)"),
@@ -418,6 +420,9 @@ fn handle_action(app: &AppHandle, id: &str) {
                 let _ = win.eval("window.__mewFind && window.__mewFind.show()");
             }
         }
+        "replace" => {
+            eval_on_main(app, "window.__mewFind && window.__mewFind.showReplace()");
+        }
         "complete" => {
             eval_on_main(app, "window.webModules.completion.startCompletion({ afterDelay: 0 })");
         }
@@ -635,6 +640,11 @@ fn main() {
                         .build(handle)?,
                 )
                 .item(
+                    &MenuItemBuilder::with_id("replace", "Replace…")
+                        .accelerator("CmdOrCtrl+R")
+                        .build(handle)?,
+                )
+                .item(
                     &MenuItemBuilder::with_id("complete", "Complete Word")
                         .accelerator("CmdOrCtrl+E")
                         .build(handle)?,
@@ -717,6 +727,8 @@ fn main() {
             .initialization_script(BRIDGE_SHIM)
             .initialization_script(FIND_BAR_JS)
             .initialization_script(COMPLETION_BAR_JS)
+            .initialization_script(WIN_KEYS_JS)
+            .initialization_script(OUTLINE_JS)
             .build()?;
 
             // Restore the last window geometry (physical pixels).

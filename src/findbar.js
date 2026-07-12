@@ -102,12 +102,18 @@ window.addEventListener('DOMContentLoaded', () => {
     els.q.focus();
     els.q.select();
   };
+  // Windows convention: Ctrl+R / Ctrl+H open find with the replace field focused
+  const showReplace = () => {
+    show();
+    els.r.focus();
+    els.r.select();
+  };
   const hide = () => {
     bar.classList.remove('visible');
     search().setState({ enabled: false });
     document.querySelector('.cm-content')?.focus();
   };
-  window.__mewFind = { show, hide };
+  window.__mewFind = { show, showReplace, hide };
 
   els.q.addEventListener('input', refresh);
   els.r.addEventListener('input', refresh);
@@ -133,6 +139,8 @@ window.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('keydown', e => {
     const invoke = (id) => window.__TAURI_INTERNALS__.invoke('menu_action', { id });
     if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); show(); }
+    // preventDefault matters for Ctrl+R: WebView2 would reload the page
+    else if (e.ctrlKey && !e.shiftKey && (e.key.toLowerCase() === 'r' || e.key.toLowerCase() === 'h')) { e.preventDefault(); showReplace(); }
     else if (e.key === 'Escape' && bar.classList.contains('visible')) { e.preventDefault(); hide(); }
     else if (e.key === 'F3') { e.preventDefault(); (e.shiftKey ? search().findPrevious : search().findNext)({ search: els.q.value }); updateCounter(); }
     else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); invoke('open'); }
