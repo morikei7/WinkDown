@@ -94,8 +94,22 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  // Seed the query from the editor selection (single line, sane length),
+  // like VS Code's seedSearchStringFromSelection
+  const seedFromSelection = () => {
+    const view = window.editor;
+    if (!view) { return; }
+    const range = view.state.selection.main;
+    if (range.empty) { return; }
+    const text = view.state.sliceDoc(range.from, range.to);
+    if (text && !text.includes('\n') && text.length <= 200) {
+      els.q.value = text;
+    }
+  };
+
   const show = () => {
     adaptToTheme();
+    seedFromSelection();
     bar.classList.add('visible');
     search().setState({ enabled: true });
     refresh();
@@ -155,5 +169,21 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (e.ctrlKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); invoke('zoom_in'); }
     else if (e.ctrlKey && e.key === '-') { e.preventDefault(); invoke('zoom_out'); }
     else if (e.ctrlKey && e.key === '0') { e.preventDefault(); invoke('zoom_reset'); }
+    // Format shortcuts. Matched on e.code (physical key), not e.key: on JIS
+    // keyboards Shift+8 produces '(' so e.key never equals '8'.
+    else if (e.ctrlKey && e.shiftKey) {
+      const fmt = {
+        KeyX: 'fmt:strikethrough',
+        KeyC: 'fmt:inline_code',
+        Digit8: 'fmt:bullet',
+        Digit7: 'fmt:numbering',
+        Digit9: 'fmt:todo',
+        KeyQ: 'fmt:blockquote',
+        KeyK: 'fmt:code_block',
+        KeyM: 'fmt:math_block',
+        KeyT: 'fmt:table',
+      }[e.code];
+      if (fmt) { e.preventDefault(); invoke(fmt); }
+    }
   }, true);
 });

@@ -21,8 +21,11 @@ project, not affiliated with or endorsed by MarkEdit.
 - Japanese-aware word selection and Alt+arrow word jumps (icu_segmenter,
   the Windows counterpart of macOS NLTokenizer)
 - Preview popovers for ```mermaid``` diagrams, math blocks (KaTeX), and tables
-- Format menu: bold/italic (Ctrl+B/I), headings (Ctrl+1–3), lists, quotes,
-  code/math blocks, tables, links (Ctrl+K)
+- Format menu with full shortcuts: bold/italic (Ctrl+B/I), headings
+  (Ctrl+1–3), lists (Ctrl+Shift+8/7/9), quote (Ctrl+Shift+Q), code/math
+  blocks (Ctrl+Shift+K/M), tables (Ctrl+Shift+T), links (Ctrl+K) —
+  matched on physical keys so they work on JIS keyboards
+- Ctrl+F seeds the search field from the current selection
 - 10 themes + System (follows Windows light/dark), font size Ctrl+= / − / 0
 - Unsaved-changes guard, drag & drop, window position memory,
   `.md` file associations, NSIS installer
