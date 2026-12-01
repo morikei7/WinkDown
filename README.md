@@ -32,8 +32,9 @@ project, not affiliated with or endorsed by MarkEdit.
 
 ## Install
 
-Download `WinkDown_x.y.z_x64-setup.exe` from Releases and run it
-(per-user install, no admin required).
+No prebuilt release has been published yet — for now, build it from source
+(below). Once a release is out, download `WinkDown_x.y.z_x64-setup.exe` from
+Releases and run it (per-user install, no admin required).
 
 ## Build from source
 
@@ -68,8 +69,8 @@ reimplements only the shell:
 
 ## License
 
-MIT © morikei7. See [LICENSE](LICENSE), which also includes the MIT notice
-for MarkEdit (© MarkEdit.app) covering the embedded CoreEditor.
+MIT © morikei7. See [LICENSE](LICENSE). The embedded CoreEditor comes from
+MarkEdit and is MIT © MarkEdit.app — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 WinkDown is an unofficial port: it is not affiliated with, endorsed by, or
 supported by the MarkEdit project. "MarkEdit" belongs to its authors. Please
@@ -85,7 +86,7 @@ report WinkDown issues here, not to MarkEdit.
 MarkEdit プロジェクトとは無関係です。
 
 - 日本語の単語境界 (ダブルクリック選択・Alt+矢印) は ICU により mac 版同等に動作します
-- インストール: Releases の `WinkDown_x.y.z_x64-setup.exe` を実行 (ユーザー単位、管理者権限不要)
+- インストール: ビルド済みのリリースはまだ公開していません(当面はソースからビルドしてください)。公開後は Releases の `WinkDown_x.y.z_x64-setup.exe` を実行します (ユーザー単位、管理者権限不要)
 - ビルド: 上記「Build from source」(`pwsh scripts/build-frontend.ps1` → `pnpm dlx @tauri-apps/cli build`)
-- ライセンス: MIT © morikei7。埋め込みの MarkEdit CoreEditor は MIT © MarkEdit.app ([LICENSE](LICENSE))
+- ライセンス: MIT © morikei7 ([LICENSE](LICENSE))。埋め込みの MarkEdit CoreEditor は MIT © MarkEdit.app ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))
 - Apple の SF Mono は再配布不可のため同梱していません (Cascadia Mono / Consolas を使用)
