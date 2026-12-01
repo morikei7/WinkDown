@@ -15,6 +15,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "morikei7",
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "fileAssociations": [
