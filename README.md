@@ -14,7 +14,7 @@ project, not affiliated with or endorsed by MarkEdit.
   code folding — the CoreEditor runs **unmodified**
 - Find & replace (Ctrl+F / Ctrl+R) with match counter, regex, and case toggles
 - Hover outline: move the mouse to the right edge for a clickable table of
-  contents (like Arto's TOC sidebar)
+  contents
 - Windows-convention keys: Home/End move to line start/end
   (upstream binds them to document start/end, the macOS convention)
 - Word completion (Ctrl+E) from document words — CJK-aware via ICU
@@ -68,15 +68,24 @@ reimplements only the shell:
 
 ## License
 
-MIT. See [LICENSE](LICENSE) — includes third-party notices for MarkEdit
-(MIT, © MarkEdit.app).
+MIT © morikei7. See [LICENSE](LICENSE), which also includes the MIT notice
+for MarkEdit (© MarkEdit.app) covering the embedded CoreEditor.
+
+WinkDown is an unofficial port: it is not affiliated with, endorsed by, or
+supported by the MarkEdit project. "MarkEdit" belongs to its authors. Please
+report WinkDown issues here, not to MarkEdit.
 
 ---
 
 ## 日本語
 
-WinkDown は macOS 専用 Markdown エディタ **MarkEdit** の編集コア
-(CodeMirror 6) を Windows に移植したものです。コアは無改造で、殻だけを
-Tauri 2 + WebView2 で再実装しています。日本語の単語境界 (ダブルクリック
-選択・Alt+矢印) は ICU で mac 版同等に動作します。MarkEdit プロジェクト
-とは無関係の非公式プロジェクトです。
+**WinkDown** は macOS 専用 Markdown エディタ [MarkEdit](https://github.com/MarkEdit-app/MarkEdit) の
+編集コア (CodeMirror 6) を Windows に移植した、**非公式**のプロジェクトです。
+コアは無改造で、殻だけを Tauri 2 + WebView2 で再実装しています。
+MarkEdit プロジェクトとは無関係です。
+
+- 日本語の単語境界 (ダブルクリック選択・Alt+矢印) は ICU により mac 版同等に動作します
+- インストール: Releases の `WinkDown_x.y.z_x64-setup.exe` を実行 (ユーザー単位、管理者権限不要)
+- ビルド: 上記「Build from source」(`pwsh scripts/build-frontend.ps1` → `pnpm dlx @tauri-apps/cli build`)
+- ライセンス: MIT © morikei7。埋め込みの MarkEdit CoreEditor は MIT © MarkEdit.app ([LICENSE](LICENSE))
+- Apple の SF Mono は再配布不可のため同梱していません (Cascadia Mono / Consolas を使用)
